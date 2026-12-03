@@ -1,0 +1,62 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(mz_recordplayer VERSION 1.0.0 LANGUAGES CXX)
+
+option(RECORDPLAYER_ENABLE_ECAL "Build the eCAL 5.13 publisher" OFF)
+list(PREPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
+find_package(lz4 REQUIRED)
+find_package(zstd REQUIRED)
+find_package(Threads REQUIRED)
+
+include(FetchContent)
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+# Declare the transitive MCAP source first so its tarball is verified by hash.
+FetchContent_Declare(mcap
+    URL https://codeload.github.com/foxglove/mcap/tar.gz/refs/tags/releases/cpp/v1.4.0
+    URL_HASH SHA256=64ff3e51119f37ffcfaf9deecbd987a7cb4d4d9035d74a3fd3773395a470fda1)
+FetchContent_Declare(mcap_builder
+    GIT_REPOSITORY https://github.com/olympus-robotics/mcap_builder.git
+    GIT_TAG d6f3662b7204341797eaeca5ff97b8f659d02bda)
+FetchContent_MakeAvailable(mcap_builder)
+
+add_executable(mcap-player src/main.cpp src/recording.cpp)
+target_compile_features(mcap-player PRIVATE cxx_std_20)
+target_link_libraries(mcap-player PRIVATE mcap Threads::Threads)
+target_compile_definitions(mcap-player PRIVATE RECORDPLAYER_VERSION="${PROJECT_VERSION}")
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(mcap-player PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+if(RECORDPLAYER_ENABLE_ECAL)
+    find_package(eCAL 5.13...<6 CONFIG REQUIRED)
+    target_sources(mcap-player PRIVATE src/ecal_publisher.cpp)
+    target_link_libraries(mcap-player PRIVATE eCAL::core)
+    target_compile_definitions(mcap-player PRIVATE RECORDPLAYER_ENABLE_ECAL=1)
+endif()
+
+include(GNUInstallDirs)
+install(TARGETS mcap-player
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT recordplayer)
+install(FILES LICENSE NOTICE.md
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/mcap-player" COMPONENT recordplayer)
+install(DIRECTORY licenses/
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/mcap-player/licenses" COMPONENT recordplayer)
+
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_executable(recordplayer-fixture tests/make_fixture.cpp)
+    target_compile_features(recordplayer-fixture PRIVATE cxx_std_17)
+    target_link_libraries(recordplayer-fixture PRIVATE mcap)
+    if(RECORDPLAYER_ENABLE_ECAL)
+        add_executable(recordplayer-ecal-subscriber tests/ecal_subscriber.cpp)
+        target_compile_features(recordplayer-ecal-subscriber PRIVATE cxx_std_17)
+        target_link_libraries(recordplayer-ecal-subscriber PRIVATE eCAL::core Threads::Threads)
+        set(ECAL_TEST_SUBSCRIBER "$<TARGET_FILE:recordplayer-ecal-subscriber>")
+    endif()
+    add_test(NAME recordplayer-smoke COMMAND "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/smoke.py"
+        "$<TARGET_FILE:mcap-player>" "$<TARGET_FILE:recordplayer-fixture>" ${ECAL_TEST_SUBSCRIBER})
+    set_tests_properties(recordplayer-smoke PROPERTIES TIMEOUT 25)
+endif()
