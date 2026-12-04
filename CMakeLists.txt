@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(mz_recordplayer VERSION 1.0.0 LANGUAGES CXX)
+project(mcap_replayer_for_ecal VERSION 1.0.0 LANGUAGES CXX)
 
 option(RECORDPLAYER_ENABLE_ECAL "Build the eCAL 5.13 publisher" OFF)
 list(PREPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
