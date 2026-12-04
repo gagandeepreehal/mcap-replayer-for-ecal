@@ -13,4 +13,4 @@ The build links against system-installed libraries with their own terms.
 
 - LZ4 library, BSD-2-Clause. [Upstream notice](https://github.com/lz4/lz4/blob/v1.10.0/lib/LICENSE)
 - Zstandard library, BSD-3-Clause or GPL-2.0. [Upstream notice](https://github.com/facebook/zstd/blob/v1.5.7/LICENSE) · [GPL terms](https://github.com/facebook/zstd/blob/v1.5.7/COPYING)
-- Optional Eclipse eCAL 5.13, Apache-2.0. [Upstream license](https://github.com/eclipse-ecal/ecal/blob/v5.13.4/LICENSE.txt)
+- Optional Eclipse eCAL 5.13 or 6.1, Apache-2.0. [5.13 license](https://github.com/eclipse-ecal/ecal/blob/v5.13.4/LICENSE.txt) · [6.1 license](https://github.com/eclipse-ecal/ecal/blob/v6.1.1/LICENSE.txt)

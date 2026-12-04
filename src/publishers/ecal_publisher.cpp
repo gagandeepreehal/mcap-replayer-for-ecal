@@ -1,7 +1,12 @@
-#include "recording.h"
+#include "core/player.h"
+#include "publishers/base_publisher.h"
 
 #include <ecal/ecal.h>
+#ifdef RECORDPLAYER_ECAL6
+#include <ecal/pubsub/publisher.h>
+#else
 #include <ecal/ecal_publisher.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -28,7 +33,12 @@ eCAL::SDataTypeInformation data_type(const mcap::Channel& channel, const mcap::S
 class EcalPublisher final : public Publisher {
 public:
     explicit EcalPublisher(ReplayOptions options) : options_(std::move(options)) {
-        if (eCAL::Initialize(0, nullptr, "mcap-player") < 0) {
+#ifdef RECORDPLAYER_ECAL6
+        const bool initialized = eCAL::Initialize(options_.ecal_unit_name);
+#else
+        const bool initialized = eCAL::Initialize(0, nullptr, options_.ecal_unit_name.c_str()) >= 0;
+#endif
+        if (!initialized) {
             throw std::runtime_error("cannot initialize eCAL");
         }
     }
@@ -58,8 +68,12 @@ public:
 
     void publish(const mcap::MessageView& view) override {
         auto& publisher = publisher_for(*view.channel, view.schema);
-        const auto sent = publisher.Send(view.message.data, view.message.dataSize);
-        if (sent != view.message.dataSize) {
+#ifdef RECORDPLAYER_ECAL6
+        const bool sent = publisher.Send(view.message.data, view.message.dataSize);
+#else
+        const bool sent = publisher.Send(view.message.data, view.message.dataSize) == view.message.dataSize;
+#endif
+        if (!sent) {
             throw std::runtime_error("eCAL could not send the complete message on " + view.channel->topic);
         }
     }
@@ -80,9 +94,11 @@ private:
         auto found = publishers_.find(name);
         if (found == publishers_.end()) {
             auto publisher = std::make_unique<eCAL::CPublisher>(name, type);
+#ifndef RECORDPLAYER_ECAL6
             if (!publisher->IsCreated()) {
                 throw std::runtime_error("cannot create eCAL publisher for " + name);
             }
+#endif
             found = publishers_.emplace(name, Topic{type, std::move(publisher)}).first;
         } else if (found->second.type.name != type.name ||
                    found->second.type.encoding != type.encoding ||

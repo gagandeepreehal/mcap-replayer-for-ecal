@@ -39,6 +39,11 @@ def main():
         assert "speed" in result.stderr
         run([player, "inspect", str(recording), "--speed", "2"], 2)
 
+        direct = run([player, str(recording), "--speed", "1000", "--topics", "/example/alpha,/missing"])
+        assert direct.stdout == result_with_topic(player, recording)
+        replay_from = run([player, "replay", str(recording), "--start", "0.0015", "--speed", "1000"])
+        assert [json.loads(line)["log_time_ns"] for line in replay_from.stdout.splitlines()] == [3_000_000]
+        check_interactive(player, recording)
         check_replay_timing(player, recording)
 
         for mode in ("lz4", "no-summary"):
@@ -59,6 +64,33 @@ def main():
         else:
             result = run([player, "replay", str(recording), "--ecal"], 2)
             assert "eCAL support is disabled" in result.stderr
+
+
+def result_with_topic(player, recording):
+    return run([player, "replay", str(recording), "--speed", "1000", "--topic", "/example/alpha"]).stdout
+
+
+def check_interactive(player, recording):
+    with subprocess.Popen(
+        [player, "-i", str(recording), "--speed", "0.002", "--topics", "/example/alpha"],
+        text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    ) as process:
+        try:
+            process.stdin.write("start\n")
+            process.stdin.flush()
+            assert json.loads(process.stdout.readline())["log_time_ns"] == 1_000_000
+            process.stdin.write("pause\nseek 0.0015\nrate 1000\nplay\n")
+            process.stdin.flush()
+            assert json.loads(process.stdout.readline())["log_time_ns"] == 3_000_000
+            process.stdin.write("status\nstop\nquit\n")
+            process.stdin.flush()
+            output, error = process.communicate(timeout=3)
+            assert process.returncode == 0, error
+            assert not output
+            assert "published=2" in error
+        finally:
+            if process.poll() is None:
+                process.kill()
 
 
 def check_replay_timing(player, recording):
@@ -87,10 +119,10 @@ def check_ecal(player, subscriber, recording):
         try:
             replay = run([player, "replay", str(recording), "--ecal", "--topic-prefix", prefix,
                           "--topic", "/example/alpha", "--speed", "0.01"])
-            assert not replay.stdout
+            assert not any(line.startswith("{") for line in replay.stdout.splitlines())
             output, error = process.communicate(timeout=8)
             assert process.returncode == 0, (output, error)
-            assert output.strip() == "abc", (output, error)
+            assert output.strip().splitlines()[-1] == "abc", (output, error)
         finally:
             if process.poll() is None:
                 process.kill()

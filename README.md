@@ -42,13 +42,17 @@ For a build without the test targets, pass `-DBUILD_TESTING=OFF`. The
 build/mcap-player inspect recording.mcap
 build/mcap-player replay recording.mcap
 build/mcap-player replay recording.mcap --speed 2 --topic /example/alpha
+build/mcap-player recording.mcap --topics /example/alpha,/example/beta
+build/mcap-player replay recording.mcap --start 12.5
 ```
 
 `inspect` lists the MCAP profile, producing library, message counts, channel
 encodings and schema names. `--topic` matches an exact topic name and can be
-repeated. `--loop` repeats playback until interrupted. Replay reads in file
-order and schedules each event relative to the first selected log timestamp.
-With the default console output, the recording stays local.
+repeated. `--topics` accepts comma-separated exact names. `--loop` repeats
+playback until interrupted. `--start` selects a time offset in seconds from
+the beginning of the recording. Replay reads in file order and schedules
+each event relative to the first selected log timestamp. With the default
+console output, the recording stays local.
 
 Build and replay the synthetic fixture without external data:
 
@@ -58,11 +62,25 @@ build/mcap-player inspect /tmp/recordplayer-example.mcap
 build/mcap-player replay /tmp/recordplayer-example.mcap
 ```
 
+## Interactive playback
+
+```sh
+build/mcap-player -i recording.mcap
+```
+
+Use `play` or `start` at the prompt, `pause` to hold the current position,
+`stop` to reset, and `seek SECONDS` to jump to an offset from the beginning
+of the recording. `rate N` sets the playback multiplier. `loop` toggles
+repeat playback. `info` prints recording metadata and `status` reports the
+current position, rate and published message count. `help` lists commands
+and `quit` exits. Status and prompts go to standard error.
+
 ## Publish with eCAL
 
-Install the Eclipse eCAL 5.13 development package before building this option.
-It supports the eCAL 5.13 API for compatibility with existing subscribers.
-eCAL 5.13 is a legacy release. [Eclipse eCAL release status](https://eclipse-ecal.github.io/ecal/releases/)
+Install the Eclipse eCAL development package for API version 5.13 or 6.1
+before building this option. eCAL 5.13 is the default for compatibility with
+existing deployments. Select `-DRECORDPLAYER_ECAL_VERSION=6.1` for a matching
+eCAL 6.1 environment. [Eclipse eCAL release status](https://eclipse-ecal.github.io/ecal/releases/)
 
 ```sh
 cmake -S . -B build-ecal -DCMAKE_BUILD_TYPE=Release -DRECORDPLAYER_ENABLE_ECAL=ON
@@ -77,7 +95,18 @@ subscribers first. The player waits up to two seconds for discovery, then uses
 the existing eCAL transport configuration. Messages are paced using MCAP log
 timestamps. eCAL assigns the transport send timestamps. Compatible schema
 information is advertised when present. Distinct schemas on channels sharing
-the same topic are rejected for eCAL replay.
+the same topic are rejected for eCAL replay. Use `--ecal-unit-name NAME` to set
+the process name shown in eCAL Monitor.
+
+## C++ module layout
+
+The standalone repository holds the original MCAP player component. Under
+`src/`, `config/` parses options, `core/` schedules playback,
+`interfaces/` handles interactive input, `io/` opens MCAP files and reads
+metadata, and `publishers/` implements console and eCAL outputs. Playback
+streams one message at a time and uses a monotonic clock. The synthetic MCAP
+and eCAL subscribers under `tests/` exercise playback without a private
+recording.
 
 The MIT license and dependency notices are in [LICENSE](LICENSE) and
 [NOTICE.md](NOTICE.md).
