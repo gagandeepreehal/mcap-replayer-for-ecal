@@ -98,15 +98,45 @@ information is advertised when present. Distinct schemas on channels sharing
 the same topic are rejected for eCAL replay. Use `--ecal-unit-name NAME` to set
 the process name shown in eCAL Monitor.
 
+## eCAL queues and large messages
+
+Select `--ecal-queue-depth 1024` to give each selected topic an independent
+publisher worker with a bounded FIFO. The queue blocks replay when the topic
+falls behind. The configured count and a 64 MiB per-topic pending-byte budget
+bound queued data. A single frame larger than the budget can occupy an empty
+queue. Each topic preserves its own message order.
+
+Use `--ecal-fragments fallback` to try fragmentation when eCAL rejects a
+whole-message send larger than 1 MiB. Use `--ecal-fragments force` to send
+those messages as fragments immediately. Small messages use their normal
+topics. Start a compatible receiver first:
+
+```sh
+build-ecal/recordplayer-fixture /tmp/fragment-example.mcap large
+build-ecal/mcap-fragment-receiver /replay/example/alpha /tmp/alpha.bin
+# In another terminal
+build-ecal/mcap-player replay /tmp/fragment-example.mcap --ecal \
+  --topic /example/alpha --topic-prefix /replay --ecal-queue-depth 1024 \
+  --ecal-fragments force
+```
+
+The legacy wire format appends `/chunked` to the topic and puts an 8-byte
+header on each fragment. Two little-endian unsigned 32-bit fields carry the
+fragment count and zero-based fragment index. Payloads use 1 MiB fragments
+and are limited to 512 MiB. The sample receiver waits for an in-order message
+and writes its original bytes. The format has no message ID or retransmission
+protocol. Use one producer per fragment topic and a transport that delivers
+in order.
+
 ## C++ module layout
 
 The standalone repository holds the original MCAP player component. Under
 `src/`, `config/` parses options, `core/` schedules playback,
 `interfaces/` handles interactive input, `io/` opens MCAP files and reads
 metadata, and `publishers/` implements console and eCAL outputs. Playback
-streams one message at a time and uses a monotonic clock. The synthetic MCAP
-and eCAL subscribers under `tests/` exercise playback without a private
-recording.
+uses a monotonic clock. Console and default eCAL playback stream one message
+at a time. The synthetic MCAP and eCAL subscribers under `tests/` exercise
+standalone replay, queue backpressure and the large-message round trip.
 
 The MIT license and dependency notices are in [LICENSE](LICENSE) and
 [NOTICE.md](NOTICE.md).

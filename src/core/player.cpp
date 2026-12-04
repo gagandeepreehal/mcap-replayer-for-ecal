@@ -88,6 +88,9 @@ void replay(const std::string& path, const ReplayOptions& options) {
             }
             publisher->publish(*iter);
         }
+        if (!stopping()) {
+            publisher->drain();
+        }
     } while (options.loop && !interrupted);
 }
 

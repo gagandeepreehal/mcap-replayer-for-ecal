@@ -38,6 +38,9 @@ def main():
         result = run([player, "replay", str(recording), "--speed", "nan"], 2)
         assert "speed" in result.stderr
         run([player, "inspect", str(recording), "--speed", "2"], 2)
+        run([player, "replay", str(recording), "--ecal-queue-depth", "2"], 2)
+        run([player, "replay", str(recording), "--ecal", "--ecal-queue-depth", "0"], 2)
+        run([player, "replay", str(recording), "--ecal", "--ecal-fragments", "unknown"], 2)
 
         direct = run([player, str(recording), "--speed", "1000", "--topics", "/example/alpha,/missing"])
         assert direct.stdout == result_with_topic(player, recording)
@@ -59,8 +62,11 @@ def main():
         run([player, "inspect", str(corrupt)], 1)
         run([player, "replay", str(corrupt)], 1)
 
-        if len(sys.argv) == 4:
+        if len(sys.argv) == 5:
             check_ecal(player, sys.argv[3], recording)
+            large = pathlib.Path(directory, "large.mcap")
+            run([make_fixture, str(large), "large"])
+            check_fragments(player, sys.argv[4], large)
         else:
             result = run([player, "replay", str(recording), "--ecal"], 2)
             assert "eCAL support is disabled" in result.stderr
@@ -118,11 +124,30 @@ def check_ecal(player, subscriber, recording):
                           text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
         try:
             replay = run([player, "replay", str(recording), "--ecal", "--topic-prefix", prefix,
-                          "--topic", "/example/alpha", "--speed", "0.01"])
+                          "--topic", "/example/alpha", "--speed", "0.01", "--ecal-queue-depth", "1"])
             assert not any(line.startswith("{") for line in replay.stdout.splitlines())
             output, error = process.communicate(timeout=8)
             assert process.returncode == 0, (output, error)
             assert output.strip().splitlines()[-1] == "abc", (output, error)
+        finally:
+            if process.poll() is None:
+                process.kill()
+
+
+def check_fragments(player, receiver, recording):
+    prefix = f"/recordplayer-fragment-test-{os.getpid()}"
+    topic = prefix + "/example/alpha"
+    output_file = recording.with_suffix(".bin")
+    with subprocess.Popen([receiver, topic, str(output_file)],
+                          text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        try:
+            run([player, "replay", str(recording), "--ecal", "--topic-prefix", prefix,
+                 "--topic", "/example/alpha", "--ecal-queue-depth", "2", "--ecal-fragments", "force"])
+            output, error = process.communicate(timeout=10)
+            assert process.returncode == 0, (output, error)
+            full, remainder = divmod(2 * 1024 * 1024 + 77, 251)
+            expected = bytes(range(251)) * full + bytes(range(remainder))
+            assert output_file.read_bytes() == expected
         finally:
             if process.poll() is None:
                 process.kill()

@@ -7,6 +7,8 @@
 
 namespace recordplayer {
 
+enum class FragmentMode { disabled, fallback, force };
+
 struct ReplayOptions {
     double speed = 1.0;
     long double start_s = 0;
@@ -14,6 +16,8 @@ struct ReplayOptions {
     bool loop = false;
     bool use_ecal = false;
     std::string topic_prefix;
+    std::size_t ecal_queue_depth = 0;
+    FragmentMode fragments = FragmentMode::disabled;
     std::string ecal_unit_name = "mcap-player";
 };
 

@@ -3,6 +3,7 @@
 #include <array>
 #include <iostream>
 #include <string_view>
+#include <vector>
 
 int main(int argc, char** argv) {
     if (argc != 2 && argc != 3) {
@@ -28,14 +29,22 @@ int main(int argc, char** argv) {
     writer.addChannel(alpha);
     writer.addChannel(beta);
     constexpr std::array data{std::byte{0x61}, std::byte{0x62}, std::byte{0x63}};
-    for (std::uint32_t index = 0; index < 3; ++index) {
+    std::vector<std::byte> large;
+    if (mode == "large") {
+        large.resize(2 * 1024 * 1024 + 77);
+        for (std::size_t index = 0; index < large.size(); ++index) {
+            large[index] = static_cast<std::byte>(index % 251);
+        }
+    }
+    const unsigned count = large.empty() ? 3 : 1;
+    for (std::uint32_t index = 0; index < count; ++index) {
         mcap::Message message{};
         message.channelId = index == 1 ? beta.id : alpha.id;
         message.sequence = index;
         message.logTime = (index + 1) * 1'000'000ULL;
         message.publishTime = message.logTime;
-        message.data = data.data();
-        message.dataSize = index == 2 ? 0 : data.size();
+        message.data = large.empty() ? data.data() : large.data();
+        message.dataSize = large.empty() ? (index == 2 ? 0 : data.size()) : large.size();
         const auto written = writer.write(message);
         if (!written.ok()) {
             std::cerr << written.message << '\n';

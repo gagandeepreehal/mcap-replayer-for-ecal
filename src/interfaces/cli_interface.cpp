@@ -50,6 +50,7 @@ public:
     void pause() {
         anchor_ = position();
         playing_ = false;
+        publisher_->drain();
     }
 
     void stop() {
@@ -76,7 +77,7 @@ public:
         const auto first = selected_start(reader_, 0);
         std::cerr << (playing_ ? "playing" : "paused")
                   << " position=" << static_cast<double>((position() - first) / nanoseconds_per_second)
-                  << "s rate=" << options_.speed << " published=" << published_ << '\n';
+                  << "s rate=" << options_.speed << " published=" << publisher_->published_count() << '\n';
     }
 
     void publish_due() {
@@ -85,10 +86,10 @@ public:
         }
         if (has_message() && position() >= (*iterator_)->message.logTime) {
             publisher_->publish(**iterator_);
-            ++published_;
             ++*iterator_;
         }
         if (!has_message()) {
+            publisher_->drain();
             if (options_.loop) {
                 seek(start_);
             } else {
@@ -120,6 +121,9 @@ private:
     }
 
     void seek(mcap::Timestamp target) {
+        if (publisher_) {
+            publisher_->discard_pending();
+        }
         iterator_.reset();
         end_.reset();
         view_.reset();
@@ -141,7 +145,6 @@ private:
     mcap::Timestamp start_ = 0;
     long double anchor_ = 0;
     Clock::time_point started_{};
-    std::uint64_t published_ = 0;
     bool playing_ = false;
 };
 

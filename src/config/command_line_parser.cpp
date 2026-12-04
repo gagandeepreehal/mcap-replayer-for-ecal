@@ -1,5 +1,6 @@
 #include "config/command_line_parser.h"
 
+#include <charconv>
 #include <cmath>
 #include <limits>
 #include <ostream>
@@ -13,6 +14,25 @@ std::string take_value(int argc, char** argv, int& index) {
         throw std::invalid_argument(std::string(argv[index]) + " requires a value");
     }
     return argv[++index];
+}
+
+std::size_t queue_depth(std::string_view text) {
+    unsigned depth = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), depth);
+    if (error != std::errc{} || end != text.data() + text.size() || depth < 1 || depth > 4096) {
+        throw std::invalid_argument("eCAL queue depth must be an integer from 1 to 4096");
+    }
+    return depth;
+}
+
+FragmentMode fragment_mode(std::string_view text) {
+    if (text == "fallback") {
+        return FragmentMode::fallback;
+    }
+    if (text == "force") {
+        return FragmentMode::force;
+    }
+    throw std::invalid_argument("eCAL fragment mode must be fallback or force");
 }
 
 void add_topics(std::vector<std::string>& topics, std::string_view names) {
@@ -37,7 +57,8 @@ void print_usage(std::ostream& out) {
         << "  mcap-player inspect FILE\n"
         << "  mcap-player replay FILE [--speed N] [--start SECONDS] [--loop]\n"
         << "                          [--topic NAME]... [--topics NAME,NAME]\n"
-        << "                          [--ecal [--topic-prefix PREFIX] [--ecal-unit-name NAME]]\n"
+        << "                          [--ecal [--topic-prefix PREFIX] [--ecal-unit-name NAME]\n"
+        << "                                  [--ecal-queue-depth N] [--ecal-fragments fallback|force]]\n"
         << "  mcap-player [--interactive] FILE [REPLAY OPTIONS]\n"
         << "\nReplay writes one JSON line per message unless --ecal is selected.\n";
 }
@@ -101,6 +122,10 @@ Command parse_command(int argc, char** argv) {
         } else if (flag == "--ecal-unit-name") {
             options.ecal_unit_name = take_value(argc, argv, index);
             unit_name_selected = true;
+        } else if (flag == "--ecal-queue-depth") {
+            options.ecal_queue_depth = queue_depth(take_value(argc, argv, index));
+        } else if (flag == "--ecal-fragments") {
+            options.fragments = fragment_mode(take_value(argc, argv, index));
         } else if (!flag.starts_with('-') && command.path.empty()) {
             command.path = flag;
         } else {
@@ -113,8 +138,9 @@ Command parse_command(int argc, char** argv) {
     if (headless && command.mode == Mode::interactive) {
         command.mode = Mode::replay;
     }
-    if (!options.use_ecal && (!options.topic_prefix.empty() || unit_name_selected)) {
-        throw std::invalid_argument("--topic-prefix and --ecal-unit-name require --ecal");
+    if (!options.use_ecal && (!options.topic_prefix.empty() || unit_name_selected ||
+                              options.ecal_queue_depth || options.fragments != FragmentMode::disabled)) {
+        throw std::invalid_argument("eCAL publisher options require --ecal");
     }
 #ifndef RECORDPLAYER_ENABLE_ECAL
     if (options.use_ecal) {

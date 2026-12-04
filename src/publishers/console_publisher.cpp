@@ -34,6 +34,7 @@ public:
         if (!std::cout) {
             throw std::runtime_error("cannot write replay output");
         }
+        count_published();
     }
 };
 
