@@ -1,0 +1,42 @@
+name: CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        include:
+          - ecal: 'OFF'
+            version: '5.13'
+          - ecal: 'ON'
+            version: '5.13'
+          - ecal: 'ON'
+            version: '6.1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake git ca-certificates python3 liblz4-dev libzstd-dev libprotobuf-dev
+      - name: Install pinned eCAL 5.13
+        if: matrix.ecal == 'ON' && matrix.version == '5.13'
+        run: |
+          curl --fail --location --retry 3 https://github.com/eclipse-ecal/ecal/releases/download/v5.13.4/ecal_5.13.4-jammy_amd64.deb -o /tmp/ecal.deb
+          echo 'bf3624f95f500a10fdfd0594334754305532742aaab285a1ea892a46b423c248  /tmp/ecal.deb' | sha256sum --check
+          sudo apt-get install -y /tmp/ecal.deb
+      - name: Install pinned eCAL 6.1
+        if: matrix.ecal == 'ON' && matrix.version == '6.1'
+        run: |
+          curl --fail --location --retry 3 https://github.com/eclipse-ecal/ecal/releases/download/v6.1.1/ecal_6.1.1-jammy_amd64.deb -o /tmp/ecal.deb
+          echo '354e51c9f8b2cf89753c56e5b89be95a3cb6372c95778744f91bac7af54a79a6  /tmp/ecal.deb' | sha256sum --check
+          sudo apt-get install -y /tmp/ecal.deb
+      - name: Configure, build and test
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRECORDPLAYER_ENABLE_ECAL=${{ matrix.ecal }} -DRECORDPLAYER_ECAL_VERSION=${{ matrix.version }}
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure
+          cmake --install build --prefix /tmp/recordplayer --component recordplayer
+          build/recordplayer-fixture /tmp/example.mcap
+          /tmp/recordplayer/bin/mcap-player inspect /tmp/example.mcap
